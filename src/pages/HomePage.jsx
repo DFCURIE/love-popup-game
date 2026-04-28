@@ -4,6 +4,7 @@ import { Heart, RotateCcw, Sparkles, Stars } from "lucide-react";
 import ChoiceButton from "../components/ChoiceButton";
 import FloatingDecor from "../components/FloatingDecor";
 import { breathingSteps, scenes } from "../data/scenes";
+import { supabase } from "../lib/supabaseClient";
 
 export default function HomePage() {
   const [current, setCurrent] = useState("breathing");
@@ -17,7 +18,7 @@ export default function HomePage() {
   const [resultMode, setResultMode] = useState(false);
   const [resultAnswer, setResultAnswer] = useState("");
   const [reflection, setReflection] = useState("");
-
+  const [isSubmitted, setIsSubmitted] = useState(false);
   const audioContextRef = useRef(null);
   const ambientGainRef = useRef(null);
   const ambientOscillatorsRef = useRef([]);
@@ -50,13 +51,6 @@ export default function HomePage() {
       return {
         title: "Dia memilih: Aku mau ❤️",
         body: "Jawaban ini datang dari paw’s game. Ini bukan cuma jawaban, tapi awal dari obrolan yang lebih hangat dan lebih serius.",
-      };
-    }
-
-    if (resultAnswer === "slow") {
-      return {
-        title: "Dia memilih: Aku mau, tapi pelan ya",
-        body: "Ada ruang yang indah di sini. Bukan penolakan, tapi ajakan untuk berjalan dengan tenang dan tetap saling jaga.",
       };
     }
 
@@ -265,6 +259,16 @@ export default function HomePage() {
     };
   }, []);
 
+  useEffect(() => {
+  if (isSubmitted) {
+    const timer = setTimeout(() => {
+      setIsSubmitted(false);
+    }, 3000);
+
+    return () => clearTimeout(timer);
+  }
+}, [isSubmitted]);
+
   const handleChoice = (choice) => {
     if (choice.playful && !playfulMoved) {
       playTone("playful");
@@ -299,31 +303,40 @@ export default function HomePage() {
     setHistory((prev) => [...prev, choice.next]);
   };
 
-  const handleShareWA = () => {
-    const answerMap = {
-      yes: "yes",
-      slow: "slow",
-      time: "time",
-    };
-
-    const answer = answerMap[current] || "unknown";
-
-    const baseUrl =
-      window.location.hostname === "localhost"
-        ? "https://LINK-VERCEL-KAMU"
-        : window.location.origin;
-
-    const resultUrl = `${baseUrl}${window.location.pathname}?answer=${answer}&msg=${encodeURIComponent(
-      reflection
-    )}`;
-
-    const text = encodeURIComponent(
-      `paw… aku jawab ini dari game kamu 🫶\n\nini jawaban aku:\n${resultUrl}`
-    );
-
-    const url = `https://wa.me/?text=${text}`;
-    window.open(url, "_blank");
+const handleShareWA = async () => {
+  const answerMap = {
+    yes: "yes",
+    slow: "slow",
+    time: "time",
   };
+
+  const answer = answerMap[current] || "unknown";
+
+  const baseUrl =
+    window.location.hostname === "localhost"
+      ? "https://game-df.vercel.app"
+      : window.location.origin;
+
+  const resultUrl = `${baseUrl}${window.location.pathname}?answer=${answer}&msg=${encodeURIComponent(
+    reflection
+  )}`;
+
+  const { error } = await supabase.from("paw_responses").insert({
+    answer,
+    reflection,
+    page_url: resultUrl,
+    user_agent: navigator.userAgent,
+  });
+
+  if (error) {
+    console.error("Failed to save response:", error);
+    alert("Gagal mengirim 😢");
+    return;
+  }
+
+  // ✅ SUCCESS UI
+  setIsSubmitted(true);
+};
 
   const handleBack = () => {
     if (history.length <= 1) return;
@@ -356,6 +369,14 @@ export default function HomePage() {
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[#050816] text-white">
+        {/* ✅ NOTIF DI SINI */}
+    {isSubmitted && (
+      <div className="fixed top-6 left-1/2 -translate-x-1/2 z-50">
+        <div className="rounded-xl bg-green-500 px-6 py-3 text-white shadow-lg">
+          💌 Jawaban kamu berhasil dikirim
+        </div>
+      </div>
+    )}
       <div
         className="absolute inset-0"
         style={{
